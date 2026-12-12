@@ -13,6 +13,7 @@
     "eval": "eve eval",
     "reset": "node -e \"fs.rmSync('data', { recursive: true, force: true })\"",
     "start": "eve start",
+    "telegram": "node --env-file=.env.local scripts/telegram.mjs",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc"
   },

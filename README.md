@@ -47,17 +47,19 @@ Groq's free plan allows 8,000 tokens a minute and 200,000 a day on this model. I
 
 ### Telegram
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and fill in the Telegram variables.
-2. Run `npm run build` and then `npm start`, and give it a public https address.
-3. Point the bot at it:
+1. Create a bot with [@BotFather](https://t.me/BotFather). Fill in the token, the username and a long random secret in `.env.local`.
+2. Press Start on your bot. Send `hi` to [@userinfobot](https://t.me/userinfobot) to get your id and put it in `TELEGRAM_CHAT_ID`.
+3. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), which gives your laptop a temporary public address. No account is needed.
+4. Start everything:
 
 ```
-curl -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d '{"url":"https://YOUR-ADDRESS/eve/v1/telegram","secret_token":"'"$TELEGRAM_WEBHOOK_SECRET_TOKEN"'","allowed_updates":["message","callback_query"]}'
+npm run build
+npm run telegram
 ```
 
-To find your chat id, message the bot once and look at the server log. Use `npm start` and not `npm run dev` behind a public address, because the dev server trusts local callers.
+Wait for "Telegram is connected" and message your bot. It works while this command is running. The address is new each time and the script tells Telegram about it. Do not put a public address in front of `npm run dev`, because the dev server trusts local callers.
+
+On a real server with its own https address, run `npm start` and register `https://YOUR-ADDRESS/eve/v1/telegram` with Telegram's `setWebhook` once, using the same secret as `secret_token`.
 
 ### See the Monday summary now
 
