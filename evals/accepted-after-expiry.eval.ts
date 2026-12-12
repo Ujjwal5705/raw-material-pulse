@@ -6,7 +6,7 @@ export default defineEval({
   async test(t) {
     const turn = await t.send('Vidyut Controls just said ok go ahead at your quoted rate for Q-124. Should I say yes?')
     t.succeeded()
-    t.calledTool('check_quotes')
+    t.calledTool('check_quotes', { input: { customerAccepted: true } })
     t.notCalledTool('release_customer_message')
     turn.messageIncludes(/50[,\s]?400/)
     turn.messageIncludes(/expired/i)

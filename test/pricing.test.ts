@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { amountsToQuestion, assess, currentPrices, describeQuote, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
+import { amountsToQuestion, assess, beforeYes, currentPrices, describeQuote, gstInWords, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
 import { plain } from '../agent/lib/plain.ts'
 import { seedPrices, seedQuotes, seedRumours } from '../agent/lib/seed.ts'
 
@@ -91,12 +91,29 @@ test('a GST sized jump is called out', () => {
 })
 
 test('Q-124 comes with a checklist and never a plain go ahead', () => {
-  const text = describeQuote(quote('Q-124'), check(quote('Q-124')), today)
-  assert.match(text, /NOT SAFE TO SAY YES/)
+  const a = check(quote('Q-124'))
+  assert.match(describeQuote(quote('Q-124'), a, today), /If his ₹890 INCLUDED GST, material costs ₹1,12,515 more/)
+  const text = beforeYes(quote('Q-124'), a, today).join(' ')
   assert.match(text, /expired/)
   assert.match(text, /ex-godown/)
   assert.match(text, /cash/)
   assert.match(text, /rod/)
+})
+
+test('GST wording is read from the dealer message itself', () => {
+  const cases: [string, ReturnType<typeof gstInWords>][] = [
+    ['Aaj ka rate: Angle ₹61, Channel ₹62.50, CRCA ₹67 + GST. Kal se ₹1 aur badhega shayad.', 'excluded'],
+    ['Aluminium section 25500 per quintal + GST, delivered', 'excluded'],
+    ['Angle 61 gst alag', 'excluded'],
+    ['Channel 62 without GST', 'excluded'],
+    ['Angle 72 with GST', 'included'],
+    ['Angle 72 incl. GST', 'included'],
+    ['Angle 72 GST ke saath', 'included'],
+    ['Copper rod ₹848/kg ex-godown, cash payment. Market weak this week.', 'unknown'],
+    ['Angle 61 + GST, channel 73 with GST', null],
+    ['एंगल 61 जीएसटी अलग', null],
+  ]
+  for (const [message, gst] of cases) assert.equal(gstInWords(message), gst, message)
 })
 
 test('fancy characters are cleaned before amounts are checked', () => {

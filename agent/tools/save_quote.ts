@@ -6,24 +6,33 @@ import { reportOn } from '../lib/reports.js'
 
 export default defineTool({
   description:
-    'Add a quote or update one. Never use it while drafting a customer message. Send only the details Suresh gave you and leave the rest empty. A new quote needs customer, job and material.',
+    'Add a quote or update one. Never use it while drafting a customer message. Send only the details Suresh gave you and leave the rest empty. A new quote needs customer, job and material. Example: "Q-140, Mehta Engineering, main gate, 500 kg, steel 60 pe banaya, customer ko 85 bola" means customer Mehta Engineering, job main gate, buyingRatePerKg 60, sellingRatePerKg 85.',
   inputSchema: z.object({
     id: z.string().min(1).describe('For example Q-127'),
     customer: z.string().nullish(),
-    job: z.string().nullish(),
+    job: z.string().nullish().describe('What is being made, for example window frames'),
     material: z.string().nullish().describe('structural steel, crca, copper, aluminium or another plain name'),
     weightKg: z.number().positive().nullish().describe('Total material weight in kg'),
-    basisRate: z.number().positive().nullish().describe('Material rate per kg the quote was built on'),
-    basisGst: z.enum(['included', 'excluded', 'unknown']).nullish().describe('Whether basisRate had GST inside it'),
-    quotedRatePerKg: z.number().positive().nullish().describe('Selling rate per kg given to the customer, before GST'),
+    buyingRatePerKg: z
+      .number()
+      .positive()
+      .nullable()
+      .describe('What the raw metal cost per kg when he made the quote. A rate said next to a metal name belongs here. Null if he did not say it.'),
+    buyingRateGst: z.enum(['included', 'excluded', 'unknown']).nullish().describe('Whether the buying rate had GST inside it'),
+    sellingRatePerKg: z
+      .number()
+      .positive()
+      .nullish()
+      .describe('What the customer pays per kg for the finished work, before GST. Empty unless he says it is his price to the customer.'),
     otherCostPerKg: z.number().nonnegative().nullish().describe('Labour, consumables and overheads per kg'),
     quotedDaysAgo: z.number().int().min(0).nullish().describe('How many days ago it was quoted, 0 for today'),
     validDays: z.number().int().positive().nullish(),
     status: z.enum(['open', 'accepted', 'closed']).nullish().describe('closed means lost, finished or dropped'),
     notes: z.string().nullish(),
   }),
-  execute({ id, quotedDaysAgo, ...given }) {
+  execute({ id, quotedDaysAgo, buyingRatePerKg, buyingRateGst, sellingRatePerKg, ...rest }) {
     const book = readBook()
+    const given = { ...rest, basisRate: buyingRatePerKg, basisGst: buyingRateGst, quotedRatePerKg: sellingRatePerKg }
     const changes = Object.fromEntries(Object.entries(given).filter(([, value]) => value != null)) as Partial<Quote>
     if (changes.material) changes.material = changes.material.trim().toLowerCase()
     if (quotedDaysAgo != null) changes.quotedOn = dateAgo(quotedDaysAgo)
@@ -33,12 +42,14 @@ export default defineTool({
       // A new selling rate on top of an old material rate would make every later margin figure wrong
       const repriced = changes.quotedRatePerKg && quote.quotedRatePerKg && changes.quotedRatePerKg !== quote.quotedRatePerKg
       if (repriced && !changes.basisRate)
-        return `Not saved. ${quote.id} is already quoted at ₹${quote.quotedRatePerKg} per kg. If this is only a draft, do not save it. If the customer has agreed to the new rate, ask Suresh which material rate it is based on and send both.`
+        return `Not saved. ${quote.id} is already quoted at ₹${quote.quotedRatePerKg} per kg. If this is only a draft, do not save it. If the customer has agreed to the new rate, ask Suresh which buying rate it is based on and send both.`
       if (repriced && !changes.quotedOn) changes.quotedOn = dateAgo(0)
       Object.assign(quote, changes)
     } else {
-      if (!changes.customer || !changes.job || !changes.material)
-        return `${id} is new. Ask Suresh for the customer, the job and the material before saving it.`
+      if (!changes.customer || !changes.job || !changes.material) {
+        const missing = (['customer', 'job', 'material'] as const).filter((k) => !changes[k])
+        return `Not saved. ${id} is new and ${missing.join(' and ')} was left empty. If Suresh already said it, call again with it. If not, ask him.`
+      }
       quote = {
         id: id.trim().toUpperCase(),
         customer: changes.customer,

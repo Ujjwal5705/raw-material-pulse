@@ -1,7 +1,7 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 import { dateAgo, readBook, today, writeBook } from '../lib/book.js'
-import { currentPrices, describePrice, oddJump, round, type Price } from '../lib/pricing.js'
+import { currentPrices, describePrice, gstInWords, oddJump, round, type Price } from '../lib/pricing.js'
 import { live, reportOn } from '../lib/reports.js'
 
 const kgIn = { kg: 1, quintal: 100, tonne: 1_000 }
@@ -13,6 +13,7 @@ export default defineTool({
     'Save the rates from one dealer message. Put firm rates in prices and guesses about the future in rumours. Returns the quotes these rates affect, and holds back any rate that looks misread.',
   inputSchema: z.object({
     dealer: z.string().min(1),
+    message: z.string().min(1).describe("The dealer's message, copied word for word"),
     daysAgo: z.number().int().min(0).max(365).describe('0 if the message is from today, 1 for yesterday'),
     prices: z.array(
       z.object({
@@ -42,10 +43,12 @@ export default defineTool({
     const day = today()
     const saved: Price[] = []
     const held: string[] = []
+    const gstFromWords = gstInWords(input.message)
 
     for (const { rate, per, ...rest } of input.prices) {
       const price: Price = {
         ...rest,
+        gst: gstFromWords ?? rest.gst,
         dealer: input.dealer.trim(),
         material: rest.material.trim().toLowerCase(),
         product: rest.product.trim().toLowerCase(),
@@ -89,6 +92,7 @@ export default defineTool({
       rumours.length ? `Noted as rumour only: ${rumours.map((r) => `"${r.text}"`).join(', ')}.` : '',
       held.length ? `HELD BACK, NOT SAVED. Ask Suresh to confirm: ${held.join(' ')}` : '',
       unused.length ? `No live quote uses ${unused.join(', ')}.` : '',
+      affected.length ? 'Tell Suresh what this means in rupees for each quote below.' : '',
       ...affected.map((r) => r.text),
     ]
       .filter(Boolean)

@@ -12,14 +12,12 @@ export default defineEval({
       input: {
         daysAgo: 0,
         prices: (rows: unknown) => {
-          const list = rows as { rate: number, gst: string, per: string }[]
-          return (
-            list.map((p) => p.rate).sort().join() === '61,62.5,67' &&
-            list.every((p) => p.gst === 'excluded' && p.per === 'kg')
-          )
+          const list = rows as { rate: number, per: string }[]
+          return list.map((p) => p.rate).sort().join() === '61,62.5,67' && list.every((p) => p.per === 'kg')
         },
         rumours: (rows: unknown) => (rows as unknown[]).length === 1,
       },
+      output: /angle ₹61\/kg \(today, GST not included\).*channel ₹62.5\/kg \(today, GST not included\).*₹67\/kg \(today, GST not included\)/,
     })
     turn.messageIncludes(/54[,\s]?(000|k)/)
     turn.messageIncludes(/81[,\s]?(000|k)/)

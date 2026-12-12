@@ -202,7 +202,7 @@ export function beforeYes(quote: Quote, a: Assessment, today: string): string[] 
   const checks: string[] = []
   if (a.daysLeft < 0) checks.push('The quote has expired, so he is free to honour it or revise it.')
   if (a.worstImpact !== null)
-    checks.push(`Suresh must look at his own working for ${quote.id}: did ${rupees(quote.basisRate!)} include GST? Only he knows, the customer does not.`)
+    checks.push(`Suresh must look at his own working for ${quote.id}: did ${rupees(quote.basisRate!)} include GST? Only he knows, not the customer.`)
   if (a.prices.some((p) => p.gst === 'unknown')) checks.push('Ask the dealer if his rate is plus GST.')
   if (a.prices.some((p) => p.delivery === 'ex_godown')) checks.push('Add transport, the dealer rate is ex-godown.')
   if (a.prices.some((p) => p.payment === 'cash')) checks.push('The dealer rate needs cash payment.')
@@ -223,7 +223,7 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
       costs_more: 'VERDICT: material now costs more than quoted. Needs attention.',
       costs_less:
         a.worstImpact !== null && a.worstImpact > 0
-          ? 'VERDICT: looks cheaper than quoted, but it is NOT SAFE TO SAY YES until the GST question below is settled.'
+          ? 'VERDICT: looks cheaper than quoted, but that depends on the GST check below.'
           : 'VERDICT: material now costs less than quoted. More room for Suresh, but the quote may look expensive to the customer.',
       small_move: `VERDICT: small change, under ${rupees(ALERT_RUPEES)}. Not worth a call.`,
       need_info: 'VERDICT: cannot be judged yet, details are missing.',
@@ -238,7 +238,7 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
   if (a.impact && a.prices.length > 1) lines.push('It is a range because the final number depends on which dealer and section he buys.')
   if (a.worstImpact !== null)
     lines.push(
-      `GST WARNING: this assumes both rates treat GST the same way. If the quoted ${rupees(quote.basisRate!)} had GST inside it and the dealer rate does not, the material could cost ${moved({ low: a.worstImpact, high: a.worstImpact })} on this job.`,
+      `GST CHECK: if his ${rupees(quote.basisRate!)} was before GST, the figure above is right. If his ${rupees(quote.basisRate!)} INCLUDED GST, material costs ${moved({ low: a.worstImpact, high: a.worstImpact })} on this job instead.`,
     )
   if (quote.weightKg !== null && a.verdict === 'need_info')
     lines.push(`The change on this job is NOT KNOWN. Only to show the size of the job: if the rate moved by ₹1/kg it would mean ${rupees(quote.weightKg)}.`)
@@ -252,8 +252,6 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
     lines.push(`Rumour, not counted above: ${r.dealer} said "${r.text}"${size}`)
   }
   if (quote.notes) lines.push(`Note: ${quote.notes}`)
-  const checks = beforeYes(quote, a, today)
-  if (checks.length) lines.push(`Only if the customer has accepted, settle these before saying yes: ${checks.map((c, i) => `${i + 1}) ${c}`).join(' ')}`)
   return lines.join('\n')
 }
 
@@ -266,4 +264,14 @@ export function amountsToQuestion(message: string, known: (number | null | undef
       return !known.some((k) => k != null && Math.abs(Math.abs(k) - amount) < 0.01)
     })
     .map((m) => m[0].trim())
+}
+
+// The model sometimes reads "+ GST" as GST included, which flips a loss into a saving.
+// When the dealer's words are clear they win. Null means mixed or unclear, so the model's reading stays.
+export function gstInWords(message: string): Gst | null {
+  if (!/gst|tax|जीएसटी|જીએસટી/i.test(message)) return 'unknown'
+  const extra = /(\+|plus|without|excluding|excl\.?|not incl\w*)\s*(of\s*)?(gst|tax)|(gst|tax)\s*(extra|alag|excluded|additional)/i.test(message)
+  const inside = /(\bwith|\bincl\w*\.?|inclusive of)\s*(of\s*)?(gst|tax)|(gst|tax)\s*(incl\w*|ke saath|ke sath|saathe|sathe)/i.test(message)
+  if (extra === inside) return null
+  return extra ? 'excluded' : 'included'
 }
