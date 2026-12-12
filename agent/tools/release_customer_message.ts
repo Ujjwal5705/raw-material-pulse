@@ -21,7 +21,7 @@ function problemWith({ quoteId, message: draft, ratePerKg }: Input): string | nu
   const totals = selling.map((n) => n * (quote.weightKg ?? 0))
   const unknown = amountsToQuestion(message, [...selling, ...totals, a.changePerKg?.low, a.changePerKg?.high])
   if (unknown.length)
-    return `Not shown to Suresh yet. These amounts are either wrong or private to him: ${unknown.join(', ')}. The old selling rate is ${quote.quotedRatePerKg ?? 'not recorded'}. Take them out, or pass the rate he chose as ratePerKg, then call this tool again.`
+    return `These amounts are either wrong or private to him: ${unknown.join(', ')}. The old selling rate is ${quote.quotedRatePerKg ?? 'not recorded'}. Take them out, or pass the rate he chose as ratePerKg.`
   return null
 }
 
@@ -40,16 +40,17 @@ function approvalPrompt({ quoteId, message, ratePerKg }: Input): string {
 
 export default defineTool({
   description:
-    'Hand Suresh the final text of a customer message after he has seen the draft. He must approve it. Nothing is sent, he copies it himself.',
+    'The only way to write a customer message. Suresh sees the draft on an approval card and approves or denies it. Nothing is sent, he copies the approved text himself.',
   inputSchema: z.object({
     quoteId: z.string().min(1),
-    message: z.string().min(1).describe('The full message, exactly as the customer would read it. Name the quote id and the job, the old and new rate per kg, and the last date it holds.'),
+    message: z.string().min(1).describe('The full message, exactly as the customer would read it. Name the quote id and the job, the old and new selling rate per kg, one line on why, and the last date it holds. No blanks like [Name].'),
     ratePerKg: z.number().positive().nullish().describe('The new selling rate Suresh chose, if the message has one'),
   }),
   approval: {
     request: ({ toolInput }) => {
       const problem = toolInput ? problemWith(toolInput) : null
-      return problem ? { type: 'denied', reason: problem } : 'user-approval'
+      if (!problem) return 'user-approval'
+      return { type: 'denied', reason: `Draft not shown to Suresh yet. ${problem} Fix it and call this tool again now.` }
     },
     prompt: ({ input }) => approvalPrompt(input),
   },
@@ -58,6 +59,6 @@ export default defineTool({
     const book = readBook()
     book.messages.push({ quoteId, text: message, approvedOn: today() })
     writeBook(book)
-    return `Approved and saved. Nothing was sent. Show Suresh this exact text to copy:\n\n${message}`
+    return `Approved by Suresh. Nothing was sent. Reply with only this text so he can copy it:\n\n${message}`
   },
 })

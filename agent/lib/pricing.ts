@@ -253,7 +253,7 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
   }
   if (quote.notes) lines.push(`Note: ${quote.notes}`)
   const checks = beforeYes(quote, a, today)
-  if (checks.length) lines.push(`BEFORE SAYING YES TO THE CUSTOMER: ${checks.map((c, i) => `${i + 1}) ${c}`).join(' ')}`)
+  if (checks.length) lines.push(`Only if the customer has accepted, settle these before saying yes: ${checks.map((c, i) => `${i + 1}) ${c}`).join(' ')}`)
   return lines.join('\n')
 }
 

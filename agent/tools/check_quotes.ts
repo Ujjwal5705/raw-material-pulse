@@ -11,7 +11,7 @@ export default defineTool({
   }),
   execute({ quoteId }) {
     const book = readBook()
-    const date = `Today is ${today()}.\n\n`
+    const date = `Today is ${today()}. If Suresh asked for a customer message, your next step is release_customer_message, not a draft in the chat.\n\n`
     if (!quoteId) return date + (reportOn(book, live(book)).map((r) => r.text).join('\n\n') || 'There are no live quotes.')
     const quote = findQuote(book, quoteId)
     if (!quote) return `There is no quote ${quoteId}. Known quotes: ${book.quotes.map((q) => q.id).join(', ')}.`
