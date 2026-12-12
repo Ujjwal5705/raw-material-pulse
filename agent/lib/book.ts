@@ -7,19 +7,19 @@ export type Message = { quoteId: string, text: string, approvedOn: string }
 export type Book = { quotes: Quote[], prices: Price[], rumours: Rumour[], messages: Message[] }
 
 // shortcut: one JSON file on local disk, move to a database before running more than one server
-const folder = join(process.cwd(), 'data')
+const folder = process.env.PULSE_DATA_DIR ?? join(process.cwd(), 'data')
 const file = join(folder, 'book.json')
 
 const indiaDate = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 export const today = () => indiaDate(Date.now())
-const ago = (days: number) => indiaDate(Date.now() - days * 86_400_000)
+export const dateAgo = (days: number) => indiaDate(Date.now() - days * 86_400_000)
 
 export function readBook(): Book {
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
   const book: Book = {
-    quotes: seedQuotes.map(({ daysAgo, ...q }) => ({ ...q, quotedOn: ago(daysAgo) })),
-    prices: seedPrices.map(({ daysAgo, ...p }) => ({ ...p, date: ago(daysAgo) })),
-    rumours: seedRumours.map(({ daysAgo, ...r }) => ({ ...r, date: ago(daysAgo) })),
+    quotes: seedQuotes.map(({ daysAgo, ...q }) => ({ ...q, quotedOn: dateAgo(daysAgo) })),
+    prices: seedPrices.map(({ daysAgo, ...p }) => ({ ...p, date: dateAgo(daysAgo) })),
+    rumours: seedRumours.map(({ daysAgo, ...r }) => ({ ...r, date: dateAgo(daysAgo) })),
     messages: [],
   }
   writeBook(book)

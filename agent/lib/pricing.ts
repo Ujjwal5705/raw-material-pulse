@@ -190,14 +190,11 @@ export function describePrice(p: Price, today: string): string {
   const age = daysBetween(p.date, today)
   const when = age <= 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`
   const gst = { included: 'GST included', excluded: 'plus GST', unknown: 'GST not mentioned' }[p.gst]
-  const delivery = {
-    delivered: 'delivered',
-    ex_godown: 'ex-godown so transport is extra',
-    unknown: 'delivery not mentioned',
-  }[p.delivery]
-  const payment = { cash: 'cash price', credit: 'on credit', unknown: 'payment terms not mentioned' }[p.payment]
-  const stale = age > STALE_PRICE_DAYS ? ', OLD RATE, ask for a fresh one' : ''
-  return `${p.dealer} ${p.product} ${rupees(p.ratePerKg)}/kg (${when}, ${gst}, ${delivery}, ${payment}${stale})`
+  const delivery = { delivered: 'delivered', ex_godown: 'ex-godown', unknown: '' }[p.delivery]
+  const payment = { cash: 'cash price', credit: 'on credit', unknown: '' }[p.payment]
+  const stale = age > STALE_PRICE_DAYS ? 'OLD RATE, ask for a fresh one' : ''
+  const details = [when, gst, delivery, payment, stale].filter(Boolean).join(', ')
+  return `${p.dealer} ${p.product} ${rupees(p.ratePerKg)}/kg (${details})`
 }
 
 // Plain text that the agent can repeat as it is. All numbers are worked out here, never by the model.
@@ -233,11 +230,24 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
   if (a.rateToKeepMargin && a.verdict !== 'small_move')
     lines.push(`Selling rate that keeps the original margin: ${span(a.rateToKeepMargin)} per kg (he quoted ${rupees(quote.quotedRatePerKg!)}).`)
   for (const r of a.rumours) {
-    const size = r.changePerKg && quote.weightKg ? ` If true, ${moved({ low: r.changePerKg * quote.weightKg, high: r.changePerKg * quote.weightKg })} on this job.` : ''
-    lines.push(`Rumour, not counted above: ${r.dealer} said "${r.text}".${size}`)
+    const size = r.changePerKg && quote.weightKg ? `, if true ${moved({ low: r.changePerKg * quote.weightKg, high: r.changePerKg * quote.weightKg })} on this job.` : ''
+    lines.push(`Rumour, not counted above: ${r.dealer} said "${r.text}"${size}`)
   }
   if (a.prices.some((p) => p.delivery === 'ex_godown')) lines.push('Transport from the godown is not counted above.')
   if (a.prices.some((p) => p.payment === 'cash')) lines.push('The cash rate only holds if he can pay cash.')
   if (quote.notes) lines.push(`Note: ${quote.notes}`)
   return lines.join('\n')
+}
+
+// Every rupee amount in a customer message must match a number we can explain
+export function amountsToQuestion(text: string, known: (number | null | undefined)[]): string[] {
+  const money = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:\/-|\/\s*kg|per\s*kg|rupees|lakh)/gi
+  // Models like to put thin spaces inside numbers
+  const message = text.replace(/(\d)[\u00a0\u2009\u202f](?=\d)/g, '$1,')
+  return [...message.matchAll(money)]
+    .filter((m) => {
+      const amount = Number((m[1] ?? m[2])!.replaceAll(',', ''))
+      return !known.some((k) => k != null && Math.abs(Math.abs(k) - amount) < 0.01)
+    })
+    .map((m) => m[0].trim())
 }

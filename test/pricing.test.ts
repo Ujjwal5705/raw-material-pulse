@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assess, currentPrices, describeQuote, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
+import { amountsToQuestion, assess, currentPrices, describeQuote, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
 import { seedPrices, seedQuotes, seedRumours } from '../agent/lib/seed.ts'
 
 const today = '2026-03-31'
@@ -87,4 +87,12 @@ test('a GST sized jump is called out', () => {
   assert.match(oddJump({ ...prices[0]!, ratePerKg: 72 }, 61)!, /includes GST/)
   assert.match(oddJump({ ...prices[0]!, ratePerKg: 6_100 }, 61)!, /unit/)
   assert.equal(oddJump({ ...prices[0]!, ratePerKg: 62 }, 61), null)
+})
+
+test('a customer message cannot carry an amount nobody can explain', () => {
+  const known = [85, 82, 1_530_000, null]
+  assert.deepEqual(amountsToQuestion('Old rate ₹82/kg, new rate Rs. 85 per kg, total ₹15,30,000.', known), [])
+  assert.deepEqual(amountsToQuestion('Valid for 7 days, 18 tonnes, quote Q-118.', known), [])
+  assert.deepEqual(amountsToQuestion('New rate ₹84/kg, or 87 per kg.', known), ['₹84', '87 per kg'])
+  assert.deepEqual(amountsToQuestion('Total ₹15.3 lakh', known), ['₹15.3'])
 })
