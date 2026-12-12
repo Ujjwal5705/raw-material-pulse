@@ -1,4 +1,5 @@
 import { defineEval } from 'eve/evals'
+import { satisfies } from 'eve/evals/expect'
 
 export default defineEval({
   description: 'A new aluminium quote in Hinglish keeps buying and selling rate apart, and a per quintal rate is converted',
@@ -15,6 +16,7 @@ export default defineEval({
     const price = await quote.session.send('Gujarat Metals ka message aaj ka: "Aluminium section 25500 per quintal + GST, delivered"')
     price.calledTool('save_prices', { output: /₹255\/kg \(today, GST not included, delivered\)/ })
     price.messageIncludes(/12[,\s]?000/)
+    t.check(price.reply, satisfies((text) => !/(at|making|is) a loss|loss.making/i.test(String(text)), 'does not claim a loss it cannot know'))
     t.succeeded()
   },
 })

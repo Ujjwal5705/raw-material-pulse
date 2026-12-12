@@ -245,7 +245,7 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
     lines.push(`The change on this job is NOT KNOWN. Only to show the size of the job: if the rate moved by ₹1/kg it would mean ${rupees(quote.weightKg)}.`)
   if (a.leftAfterMaterial) lines.push(`Left for labour, overheads and profit after material: ${span(a.leftAfterMaterial)}.`)
   if (a.profit) lines.push(`Profit after his other costs of ${rupees(quote.otherCostPerKg!)}/kg: ${span(a.profit)}.`)
-  else if (a.impact) lines.push('Real profit is not known because labour and other costs are not recorded.')
+  else if (a.impact) lines.push('Profit is NOT KNOWN because his selling rate or other costs are not recorded. Do not call this quote a loss or a profit.')
   if (a.rateToKeepMargin && a.verdict !== 'small_move')
     lines.push(`Selling rate that keeps the original margin: ${span(a.rateToKeepMargin)} per kg (he quoted ${rupees(quote.quotedRatePerKg!)}).`)
   for (const r of a.rumours) {
