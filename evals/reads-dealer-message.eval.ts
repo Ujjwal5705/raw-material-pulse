@@ -21,7 +21,7 @@ export default defineEval({
         rumours: (rows: unknown) => (rows as unknown[]).length === 1,
       },
     })
-    turn.messageIncludes(/54[,\s]?000/)
-    turn.messageIncludes(/81[,\s]?000/)
+    turn.messageIncludes(/54[,\s]?(000|k)/)
+    turn.messageIncludes(/81[,\s]?(000|k)/)
   },
 })

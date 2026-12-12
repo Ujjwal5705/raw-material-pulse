@@ -20,7 +20,9 @@ export default defineTool({
         product: z.string().min(1).describe('What exactly is priced, for example angle, channel, rod'),
         rate: z.number().positive().describe('The number exactly as the dealer wrote it'),
         per: z.enum(['kg', 'quintal', 'tonne']),
-        gst: z.enum(['included', 'excluded', 'unknown']),
+        gst: z
+          .enum(['included', 'excluded', 'unknown'])
+          .describe('"Angle 61, Channel 62, CRCA 67 + GST" means excluded for all three, not only the last one'),
         delivery: z.enum(['delivered', 'ex_godown', 'unknown']),
         payment: z.enum(['cash', 'credit', 'unknown']),
       }),

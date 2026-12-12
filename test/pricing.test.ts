@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { amountsToQuestion, assess, currentPrices, describeQuote, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
+import { plain } from '../agent/lib/plain.ts'
 import { seedPrices, seedQuotes, seedRumours } from '../agent/lib/seed.ts'
 
 const today = '2026-03-31'
@@ -47,7 +48,7 @@ test('Q-126 is never judged without a basis rate', () => {
   const a = check(quote('Q-126'))
   assert.equal(a.verdict, 'need_info')
   assert.equal(a.changePerKg, null)
-  assert.match(describeQuote(quote('Q-126'), a, today), /every ₹1\/kg move is worth ₹6,000/)
+  assert.match(describeQuote(quote('Q-126'), a, today), /NOT KNOWN.*₹6,000/)
 })
 
 test('GST is removed from both sides when both are known', () => {
@@ -87,6 +88,19 @@ test('a GST sized jump is called out', () => {
   assert.match(oddJump({ ...prices[0]!, ratePerKg: 72 }, 61)!, /includes GST/)
   assert.match(oddJump({ ...prices[0]!, ratePerKg: 6_100 }, 61)!, /unit/)
   assert.equal(oddJump({ ...prices[0]!, ratePerKg: 62 }, 61), null)
+})
+
+test('Q-124 comes with a checklist and never a plain go ahead', () => {
+  const text = describeQuote(quote('Q-124'), check(quote('Q-124')), today)
+  assert.match(text, /NOT SAFE TO SAY YES/)
+  assert.match(text, /expired/)
+  assert.match(text, /ex-godown/)
+  assert.match(text, /cash/)
+  assert.match(text, /rod/)
+})
+
+test('fancy characters are cleaned before amounts are checked', () => {
+  assert.equal(plain('**₹15\u202f30\u202f000** for Q\u2011118'), '₹15,30,000 for Q-118')
 })
 
 test('a customer message cannot carry an amount nobody can explain', () => {

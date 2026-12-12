@@ -189,12 +189,26 @@ function moved(r: Range): string {
 export function describePrice(p: Price, today: string): string {
   const age = daysBetween(p.date, today)
   const when = age <= 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`
-  const gst = { included: 'GST included', excluded: 'plus GST', unknown: 'GST not mentioned' }[p.gst]
+  const gst = { included: 'GST included', excluded: 'GST not included', unknown: 'GST not mentioned' }[p.gst]
   const delivery = { delivered: 'delivered', ex_godown: 'ex-godown', unknown: '' }[p.delivery]
   const payment = { cash: 'cash price', credit: 'on credit', unknown: '' }[p.payment]
   const stale = age > STALE_PRICE_DAYS ? 'OLD RATE, ask for a fresh one' : ''
   const details = [when, gst, delivery, payment, stale].filter(Boolean).join(', ')
   return `${p.dealer} ${p.product} ${rupees(p.ratePerKg)}/kg (${details})`
+}
+
+// The things that turn a good looking job into a bad one after the customer has said yes
+export function beforeYes(quote: Quote, a: Assessment, today: string): string[] {
+  const checks: string[] = []
+  if (a.daysLeft < 0) checks.push('The quote has expired, so he is free to honour it or revise it.')
+  if (a.worstImpact !== null)
+    checks.push(`Suresh must look at his own working for ${quote.id}: did ${rupees(quote.basisRate!)} include GST? Only he knows, the customer does not.`)
+  if (a.prices.some((p) => p.gst === 'unknown')) checks.push('Ask the dealer if his rate is plus GST.')
+  if (a.prices.some((p) => p.delivery === 'ex_godown')) checks.push('Add transport, the dealer rate is ex-godown.')
+  if (a.prices.some((p) => p.payment === 'cash')) checks.push('The dealer rate needs cash payment.')
+  if (a.prices.some((p) => daysBetween(p.date, today) > 0)) checks.push('The rate is not from today, get a fresh one and lock it.')
+  if (a.prices.length) checks.push(`The dealer rate is for ${a.prices.map((p) => p.product).join(' and ')}. Make sure that is what this job needs.`)
+  return checks
 }
 
 // Plain text that the agent can repeat as it is. All numbers are worked out here, never by the model.
@@ -207,13 +221,17 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
   lines.push(
     {
       costs_more: 'VERDICT: material now costs more than quoted. Needs attention.',
-      costs_less: 'VERDICT: material now costs less than quoted. More room for Suresh, but the quote may look expensive to the customer.',
+      costs_less:
+        a.worstImpact !== null && a.worstImpact > 0
+          ? 'VERDICT: looks cheaper than quoted, but it is NOT SAFE TO SAY YES until the GST question below is settled.'
+          : 'VERDICT: material now costs less than quoted. More room for Suresh, but the quote may look expensive to the customer.',
       small_move: `VERDICT: small change, under ${rupees(ALERT_RUPEES)}. Not worth a call.`,
       need_info: 'VERDICT: cannot be judged yet, details are missing.',
     }[a.verdict],
   )
   if (a.missing.length) lines.push(`Missing: ${a.missing.join(', ')}. Ask Suresh, do not guess.`)
-  if (quote.basisRate !== null) lines.push(`Built on ${quote.material} at ${rupees(quote.basisRate)}/kg (GST ${quote.basisGst}).`)
+  if (quote.basisRate !== null) lines.push(`Buying rate it was built on: ${quote.material} at ${rupees(quote.basisRate)}/kg (GST ${quote.basisGst}).`)
+  if (quote.quotedRatePerKg !== null) lines.push(`Selling rate given to the customer: ${rupees(quote.quotedRatePerKg)}/kg.`)
   if (a.prices.length) lines.push(`Rates now: ${a.prices.map((p) => describePrice(p, today)).join(', ')}.`)
   if (a.changePerKg) lines.push(`Material change: ${moved(a.changePerKg)} per kg.`)
   if (a.impact) lines.push(`On this job: ${moved(a.impact)} in material cost.`)
@@ -223,27 +241,25 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
       `GST WARNING: this assumes both rates treat GST the same way. If the quoted ${rupees(quote.basisRate!)} had GST inside it and the dealer rate does not, the material could cost ${moved({ low: a.worstImpact, high: a.worstImpact })} on this job.`,
     )
   if (quote.weightKg !== null && a.verdict === 'need_info')
-    lines.push(`For scale: every ₹1/kg move is worth ${rupees(quote.weightKg)} on this job.`)
+    lines.push(`The change on this job is NOT KNOWN. Only to show the size of the job: if the rate moved by ₹1/kg it would mean ${rupees(quote.weightKg)}.`)
   if (a.leftAfterMaterial) lines.push(`Left for labour, overheads and profit after material: ${span(a.leftAfterMaterial)}.`)
   if (a.profit) lines.push(`Profit after his other costs of ${rupees(quote.otherCostPerKg!)}/kg: ${span(a.profit)}.`)
   else if (a.impact) lines.push('Real profit is not known because labour and other costs are not recorded.')
   if (a.rateToKeepMargin && a.verdict !== 'small_move')
     lines.push(`Selling rate that keeps the original margin: ${span(a.rateToKeepMargin)} per kg (he quoted ${rupees(quote.quotedRatePerKg!)}).`)
   for (const r of a.rumours) {
-    const size = r.changePerKg && quote.weightKg ? `, if true ${moved({ low: r.changePerKg * quote.weightKg, high: r.changePerKg * quote.weightKg })} on this job.` : ''
+    const size = r.changePerKg && quote.weightKg && a.impact ? `, if true ${moved({ low: r.changePerKg * quote.weightKg, high: r.changePerKg * quote.weightKg })} on this job.` : ''
     lines.push(`Rumour, not counted above: ${r.dealer} said "${r.text}"${size}`)
   }
-  if (a.prices.some((p) => p.delivery === 'ex_godown')) lines.push('Transport from the godown is not counted above.')
-  if (a.prices.some((p) => p.payment === 'cash')) lines.push('The cash rate only holds if he can pay cash.')
   if (quote.notes) lines.push(`Note: ${quote.notes}`)
+  const checks = beforeYes(quote, a, today)
+  if (checks.length) lines.push(`BEFORE SAYING YES TO THE CUSTOMER: ${checks.map((c, i) => `${i + 1}) ${c}`).join(' ')}`)
   return lines.join('\n')
 }
 
 // Every rupee amount in a customer message must match a number we can explain
-export function amountsToQuestion(text: string, known: (number | null | undefined)[]): string[] {
+export function amountsToQuestion(message: string, known: (number | null | undefined)[]): string[] {
   const money = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:\/-|\/\s*kg|per\s*kg|rupees|lakh)/gi
-  // Models like to put thin spaces inside numbers
-  const message = text.replace(/(\d)[\u00a0\u2009\u202f](?=\d)/g, '$1,')
   return [...message.matchAll(money)]
     .filter((m) => {
       const amount = Number((m[1] ?? m[2])!.replaceAll(',', ''))

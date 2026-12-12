@@ -6,7 +6,7 @@ import { reportOn } from '../lib/reports.js'
 
 export default defineTool({
   description:
-    'Add a quote or update one. Send only the details Suresh gave you and leave the rest empty. A new quote needs customer, job and material.',
+    'Add a quote or update one. Never use it while drafting a customer message. Send only the details Suresh gave you and leave the rest empty. A new quote needs customer, job and material.',
   inputSchema: z.object({
     id: z.string().min(1).describe('For example Q-127'),
     customer: z.string().nullish(),
@@ -30,6 +30,11 @@ export default defineTool({
 
     let quote = findQuote(book, id)
     if (quote) {
+      // A new selling rate on top of an old material rate would make every later margin figure wrong
+      const repriced = changes.quotedRatePerKg && quote.quotedRatePerKg && changes.quotedRatePerKg !== quote.quotedRatePerKg
+      if (repriced && !changes.basisRate)
+        return `Not saved. ${quote.id} is already quoted at ₹${quote.quotedRatePerKg} per kg. If this is only a draft, do not save it. If the customer has agreed to the new rate, ask Suresh which material rate it is based on and send both.`
+      if (repriced && !changes.quotedOn) changes.quotedOn = dateAgo(0)
       Object.assign(quote, changes)
     } else {
       if (!changes.customer || !changes.job || !changes.material)

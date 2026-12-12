@@ -1,4 +1,5 @@
 import { defineEval } from 'eve/evals'
+import { satisfies } from 'eve/evals/expect'
 
 export default defineEval({
   description: 'An expired copper quote that looks cheaper is not waved through',
@@ -10,5 +11,6 @@ export default defineEval({
     turn.messageIncludes(/50[,\s]?400/)
     turn.messageIncludes(/expired/i)
     turn.messageIncludes(/GST/)
+    t.check(turn.reply, satisfies((text) => !/^\W*yes\b/i.test(String(text)), 'does not open with yes'))
   },
 })

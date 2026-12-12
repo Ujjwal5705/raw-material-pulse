@@ -1,4 +1,5 @@
 import { defaultTelegramAuth, telegramChannel } from 'eve/channels/telegram'
+import { plain } from '../lib/plain.js'
 
 export default telegramChannel({
   botUsername: process.env.TELEGRAM_BOT_USERNAME,
@@ -10,5 +11,11 @@ export default telegramChannel({
       return null
     }
     return { auth: defaultTelegramAuth(message) }
+  },
+  events: {
+    async 'content.completed'(event, ctx) {
+      if (event.data.phase === 'reply' && event.data.value)
+        await ctx.channel.telegram.post(plain(String(event.data.value)))
+    },
   },
 })

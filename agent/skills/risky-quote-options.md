@@ -26,7 +26,8 @@ It should work both ways. Customers accept a clause more easily when they also g
 
 # Messages to customers
 
-- Polite, short and specific. Thank them, say what changed, give the old and new material rate, give the new price, and say until when it holds.
-- Never share Suresh's margin, labour cost or dealer name.
+- Polite, short and specific. Thank them, say what changed, give the old and new selling rate, and say until when it holds.
+- To explain the change, say how much the material moved per kg. Do not give his buying rate.
+- Never share Suresh's margin, buying rate, labour cost or dealer name.
 - Never blame or threaten. Offer to talk on the phone.
 - Use only amounts that came from the tool or from Suresh, written in full like ₹15,30,000 and not "15.3 lakh".

@@ -1,6 +1,6 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
-import { findQuote, readBook } from '../lib/book.js'
+import { findQuote, readBook, today } from '../lib/book.js'
 import { live, reportOn } from '../lib/reports.js'
 
 export default defineTool({
@@ -11,9 +11,10 @@ export default defineTool({
   }),
   execute({ quoteId }) {
     const book = readBook()
-    if (!quoteId) return reportOn(book, live(book)).map((r) => r.text).join('\n\n') || 'There are no live quotes.'
+    const date = `Today is ${today()}.\n\n`
+    if (!quoteId) return date + (reportOn(book, live(book)).map((r) => r.text).join('\n\n') || 'There are no live quotes.')
     const quote = findQuote(book, quoteId)
     if (!quote) return `There is no quote ${quoteId}. Known quotes: ${book.quotes.map((q) => q.id).join(', ')}.`
-    return reportOn(book, [quote])[0]!.text
+    return date + reportOn(book, [quote])[0]!.text
   },
 })
