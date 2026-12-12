@@ -1,0 +1,243 @@
+export const GST_PERCENT = 18
+export const ALERT_RUPEES = 10_000
+export const DEFAULT_VALID_DAYS = 15
+export const STALE_PRICE_DAYS = 7
+export const ODD_JUMP_PERCENT = 10
+
+export type Gst = 'included' | 'excluded' | 'unknown'
+
+export type Quote = {
+  id: string
+  customer: string
+  job: string
+  material: string
+  weightKg: number | null
+  basisRate: number | null
+  basisGst: Gst
+  quotedRatePerKg: number | null
+  otherCostPerKg: number | null
+  quotedOn: string
+  validDays: number | null
+  status: 'open' | 'accepted' | 'closed'
+  notes: string
+}
+
+export type Price = {
+  dealer: string
+  material: string
+  product: string
+  ratePerKg: number
+  gst: Gst
+  delivery: 'delivered' | 'ex_godown' | 'unknown'
+  payment: 'cash' | 'credit' | 'unknown'
+  date: string
+}
+
+export type Rumour = {
+  dealer: string
+  materials: string[]
+  changePerKg: number | null
+  text: string
+  date: string
+}
+
+export type Range = { low: number, high: number }
+
+export type Assessment = {
+  verdict: 'costs_more' | 'costs_less' | 'small_move' | 'need_info'
+  missing: string[]
+  ageDays: number
+  daysLeft: number
+  prices: Price[]
+  changePerKg: Range | null
+  impact: Range | null
+  // Extra cost if the quote's rate had GST inside it and the dealer's does not
+  worstImpact: number | null
+  rateToKeepMargin: Range | null
+  leftAfterMaterial: Range | null
+  profit: Range | null
+  rumours: Rumour[]
+}
+
+export const round = (n: number) => Math.round(n * 100) / 100
+
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
+
+export const withoutGst = (rate: number, gst: Gst) =>
+  gst === 'included' ? rate / (1 + GST_PERCENT / 100) : rate
+
+const scale = (r: Range, by: number): Range => ({ low: round(r.low * by), high: round(r.high * by) })
+
+// Latest firm rate for each dealer and product. Old ones only count when nothing recent exists.
+export function currentPrices(material: string, prices: Price[], today: string): Price[] {
+  const latest = new Map<string, Price>()
+  for (const p of prices) {
+    if (p.material !== material) continue
+    const key = `${p.dealer}|${p.product}`.toLowerCase()
+    const seen = latest.get(key)
+    if (!seen || p.date >= seen.date) latest.set(key, p)
+  }
+  const all = [...latest.values()]
+  const recent = all.filter((p) => daysBetween(p.date, today) <= STALE_PRICE_DAYS)
+  return recent.length ? recent : all
+}
+
+// When one side does not mention GST we assume it matches the other side.
+// worstPerKg shows how bad it gets if that assumption is wrong.
+function compare(quote: Quote, price: Price) {
+  const basis = quote.basisRate!
+  const priceGst = price.gst === 'unknown' ? quote.basisGst : price.gst
+  const basisGst = quote.basisGst === 'unknown' ? price.gst : quote.basisGst
+  const now = withoutGst(price.ratePerKg, priceGst)
+  const likely = now - withoutGst(basis, basisGst)
+  const worst =
+    withoutGst(price.ratePerKg, price.gst) -
+    withoutGst(basis, quote.basisGst === 'unknown' ? 'included' : quote.basisGst)
+  return { now, likely, worst }
+}
+
+export function assess(quote: Quote, prices: Price[], rumours: Rumour[], today: string): Assessment {
+  const ageDays = daysBetween(quote.quotedOn, today)
+  const current = currentPrices(quote.material, prices, today)
+  const missing: string[] = []
+  if (quote.basisRate === null) missing.push('the material rate this quote was built on')
+  if (quote.weightKg === null) missing.push('the total material weight')
+  if (!current.length) missing.push(`a dealer rate for ${quote.material}`)
+
+  const result: Assessment = {
+    verdict: 'need_info',
+    missing,
+    ageDays,
+    daysLeft: (quote.validDays ?? DEFAULT_VALID_DAYS) - ageDays,
+    prices: current,
+    changePerKg: null,
+    impact: null,
+    worstImpact: null,
+    rateToKeepMargin: null,
+    leftAfterMaterial: null,
+    profit: null,
+    rumours: rumours.filter(
+      (r) => r.materials.includes(quote.material) && daysBetween(r.date, today) <= STALE_PRICE_DAYS,
+    ),
+  }
+  if (quote.basisRate === null || !current.length) return result
+
+  const gaps = current.map((p) => compare(quote, p))
+  const change = {
+    low: round(Math.min(...gaps.map((g) => g.likely))),
+    high: round(Math.max(...gaps.map((g) => g.likely))),
+  }
+  result.changePerKg = change
+
+  if (quote.quotedRatePerKg !== null) {
+    const now = gaps.map((g) => g.now)
+    const left = {
+      low: round(quote.quotedRatePerKg - Math.max(...now)),
+      high: round(quote.quotedRatePerKg - Math.min(...now)),
+    }
+    result.rateToKeepMargin = {
+      low: round(quote.quotedRatePerKg + change.low),
+      high: round(quote.quotedRatePerKg + change.high),
+    }
+    if (quote.weightKg !== null) {
+      result.leftAfterMaterial = scale(left, quote.weightKg)
+      if (quote.otherCostPerKg !== null) {
+        const other = quote.otherCostPerKg
+        result.profit = scale({ low: left.low - other, high: left.high - other }, quote.weightKg)
+      }
+    }
+  }
+
+  if (quote.weightKg === null) return result
+
+  const impact = scale(change, quote.weightKg)
+  const worst = Math.round(Math.max(...gaps.map((g) => g.worst)) * quote.weightKg)
+  result.impact = impact
+  if (worst > impact.high + 1) result.worstImpact = worst
+  result.verdict =
+    impact.high >= ALERT_RUPEES ? 'costs_more' : impact.low <= -ALERT_RUPEES ? 'costs_less' : 'small_move'
+  return result
+}
+
+// A big jump from the last known rate is more often a misread GST or unit than a real move.
+export function oddJump(price: Price, lastRate: number | null): string | null {
+  if (!lastRate) return null
+  const percent = (price.ratePerKg / lastRate - 1) * 100
+  if (Math.abs(percent) < ODD_JUMP_PERCENT) return null
+  const gstSized = Math.abs(percent - GST_PERCENT) < 3 || Math.abs(percent + 15.25) < 3
+  return (
+    `${price.product} at ₹${price.ratePerKg} is ${round(percent)}% away from the last known ₹${lastRate}. ` +
+    (gstSized
+      ? 'That is about the size of GST, so check whether one of them includes GST.'
+      : 'Check the number and the unit with the dealer.')
+  )
+}
+
+export const rupees = (n: number) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(n)
+
+const span = (r: Range, show = rupees) => (r.low === r.high ? show(r.low) : `${show(r.low)} to ${show(r.high)}`)
+
+// Says "₹54,000 to ₹81,000 more" or "₹50,400 less" so nobody has to read a minus sign
+function moved(r: Range): string {
+  if (r.low >= 0) return `${span(r)} more`
+  if (r.high <= 0) return `${span({ low: -r.high, high: -r.low })} less`
+  return `anywhere from ${rupees(-r.low)} less to ${rupees(r.high)} more`
+}
+
+export function describePrice(p: Price, today: string): string {
+  const age = daysBetween(p.date, today)
+  const when = age <= 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`
+  const gst = { included: 'GST included', excluded: 'plus GST', unknown: 'GST not mentioned' }[p.gst]
+  const delivery = {
+    delivered: 'delivered',
+    ex_godown: 'ex-godown so transport is extra',
+    unknown: 'delivery not mentioned',
+  }[p.delivery]
+  const payment = { cash: 'cash price', credit: 'on credit', unknown: 'payment terms not mentioned' }[p.payment]
+  const stale = age > STALE_PRICE_DAYS ? ', OLD RATE, ask for a fresh one' : ''
+  return `${p.dealer} ${p.product} ${rupees(p.ratePerKg)}/kg (${when}, ${gst}, ${delivery}, ${payment}${stale})`
+}
+
+// Plain text that the agent can repeat as it is. All numbers are worked out here, never by the model.
+export function describeQuote(quote: Quote, a: Assessment, today: string): string {
+  const lines = [`${quote.id}, ${quote.job} for ${quote.customer} (${quote.status})`]
+  const validity =
+    a.daysLeft < 0 ? `expired ${-a.daysLeft} days ago` : a.daysLeft === 0 ? 'expires today' : `${a.daysLeft} days left`
+  const assumed = quote.validDays === null ? `, assuming the usual ${DEFAULT_VALID_DAYS} day validity` : ''
+  lines.push(`Quoted ${a.ageDays} days ago, ${validity}${assumed}.`)
+  lines.push(
+    {
+      costs_more: 'VERDICT: material now costs more than quoted. Needs attention.',
+      costs_less: 'VERDICT: material now costs less than quoted. More room for Suresh, but the quote may look expensive to the customer.',
+      small_move: `VERDICT: small change, under ${rupees(ALERT_RUPEES)}. Not worth a call.`,
+      need_info: 'VERDICT: cannot be judged yet, details are missing.',
+    }[a.verdict],
+  )
+  if (a.missing.length) lines.push(`Missing: ${a.missing.join(', ')}. Ask Suresh, do not guess.`)
+  if (quote.basisRate !== null) lines.push(`Built on ${quote.material} at ${rupees(quote.basisRate)}/kg (GST ${quote.basisGst}).`)
+  if (a.prices.length) lines.push(`Rates now: ${a.prices.map((p) => describePrice(p, today)).join(', ')}.`)
+  if (a.changePerKg) lines.push(`Material change: ${moved(a.changePerKg)} per kg.`)
+  if (a.impact) lines.push(`On this job: ${moved(a.impact)} in material cost.`)
+  if (a.impact && a.prices.length > 1) lines.push('It is a range because the final number depends on which dealer and section he buys.')
+  if (a.worstImpact !== null)
+    lines.push(
+      `GST WARNING: this assumes both rates treat GST the same way. If the quoted ${rupees(quote.basisRate!)} had GST inside it and the dealer rate does not, the material could cost ${moved({ low: a.worstImpact, high: a.worstImpact })} on this job.`,
+    )
+  if (quote.weightKg !== null && a.verdict === 'need_info')
+    lines.push(`For scale: every ₹1/kg move is worth ${rupees(quote.weightKg)} on this job.`)
+  if (a.leftAfterMaterial) lines.push(`Left for labour, overheads and profit after material: ${span(a.leftAfterMaterial)}.`)
+  if (a.profit) lines.push(`Profit after his other costs of ${rupees(quote.otherCostPerKg!)}/kg: ${span(a.profit)}.`)
+  else if (a.impact) lines.push('Real profit is not known because labour and other costs are not recorded.')
+  if (a.rateToKeepMargin && a.verdict !== 'small_move')
+    lines.push(`Selling rate that keeps the original margin: ${span(a.rateToKeepMargin)} per kg (he quoted ${rupees(quote.quotedRatePerKg!)}).`)
+  for (const r of a.rumours) {
+    const size = r.changePerKg && quote.weightKg ? ` If true, ${moved({ low: r.changePerKg * quote.weightKg, high: r.changePerKg * quote.weightKg })} on this job.` : ''
+    lines.push(`Rumour, not counted above: ${r.dealer} said "${r.text}".${size}`)
+  }
+  if (a.prices.some((p) => p.delivery === 'ex_godown')) lines.push('Transport from the godown is not counted above.')
+  if (a.prices.some((p) => p.payment === 'cash')) lines.push('The cash rate only holds if he can pay cash.')
+  if (quote.notes) lines.push(`Note: ${quote.notes}`)
+  return lines.join('\n')
+}
