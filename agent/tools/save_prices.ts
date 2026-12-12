@@ -1,7 +1,7 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 import { dateAgo, readBook, today, writeBook } from '../lib/book.js'
-import { currentPrices, describePrice, gstInWords, oddJump, round, type Price } from '../lib/pricing.js'
+import { currentPrices, describePrice, gstInWords, metalName, oddJump, round, type Price } from '../lib/pricing.js'
 import { live, reportOn } from '../lib/reports.js'
 
 const kgIn = { kg: 1, quintal: 100, tonne: 1_000 }
@@ -50,7 +50,7 @@ export default defineTool({
         ...rest,
         gst: gstFromWords ?? rest.gst,
         dealer: input.dealer.trim(),
-        material: rest.material.trim().toLowerCase(),
+        material: metalName(rest.material, rest.product),
         product: rest.product.trim().toLowerCase(),
         ratePerKg: round(rate / kgIn[per]),
         date,
@@ -70,12 +70,12 @@ export default defineTool({
       a.date === b.date && a.material === b.material && a.product === b.product && a.dealer.toLowerCase() === b.dealer.toLowerCase()
     book.prices = [...book.prices.filter((old) => !saved.some((p) => same(old, p))), ...saved]
 
-    const mentioned = [...new Set(input.prices.map((p) => p.material.trim().toLowerCase()))]
+    const mentioned = [...new Set(input.prices.map((p) => metalName(p.material, p.product)))]
     const rumours = input.rumours.map((r) => ({
       dealer: input.dealer.trim(),
       text: r.text,
       // A loose guess like "kal se badhega" is about everything in the message
-      materials: r.materials.length ? r.materials.map((m) => m.trim().toLowerCase()) : mentioned,
+      materials: r.materials.length ? r.materials.map((m) => metalName(m)) : mentioned,
       changePerKg: r.changePerKg ?? null,
       date,
     }))

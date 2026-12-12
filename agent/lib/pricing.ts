@@ -230,6 +230,7 @@ export function describeQuote(quote: Quote, a: Assessment, today: string): strin
     }[a.verdict],
   )
   if (a.missing.length) lines.push(`Missing: ${a.missing.join(', ')}. Ask Suresh, do not guess.`)
+  if (quote.weightKg !== null) lines.push(`Weight: ${quote.weightKg.toLocaleString('en-IN')} kg of ${quote.material}.`)
   if (quote.basisRate !== null) lines.push(`Buying rate it was built on: ${quote.material} at ${rupees(quote.basisRate)}/kg (GST ${quote.basisGst}).`)
   if (quote.quotedRatePerKg !== null) lines.push(`Selling rate given to the customer: ${rupees(quote.quotedRatePerKg)}/kg.`)
   if (a.prices.length) lines.push(`Rates now: ${a.prices.map((p) => describePrice(p, today)).join(', ')}.`)
@@ -274,4 +275,15 @@ export function gstInWords(message: string): Gst | null {
   const inside = /(\bwith|\bincl\w*\.?|inclusive of)\s*(of\s*)?(gst|tax)|(gst|tax)\s*(incl\w*|ke saath|ke sath|saathe|sathe)/i.test(message)
   if (extra === inside) return null
   return extra ? 'excluded' : 'included'
+}
+
+// Keeps rates and quotes of the same metal together. The product name wins, so a CRCA rate
+// can never be compared with an angle quote. Metals not listed here keep their own name.
+export function metalName(material: string, product = ''): string {
+  const name = material.trim().toLowerCase()
+  const both = `${product} ${name}`.toLowerCase()
+  if (/alumin/.test(both)) return 'aluminium'
+  if (/crca|cold rolled/.test(both)) return 'crca'
+  if (/copper/.test(both)) return 'copper'
+  return /^(ms|mild steel|steel|structural.*)$/.test(name) ? 'structural steel' : name
 }

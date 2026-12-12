@@ -111,6 +111,8 @@ Left out on purpose: subagents (one model call reads a dealer message well enoug
 
 **A price that jumps by 10% or more is held back.** If the jump is about the size of GST, the agent says so. This catches a rate read without GST when it had GST in it.
 
+**The dealer's own words beat the model.** In testing the model sometimes read "+ GST" as GST included, which turned a ₹12,000 loss into a ₹19,120 saving. Once it filed CRCA sheet under structural steel. So code now reads the GST wording and the metal name from the message and overrules the model when they are clear.
+
 **Profit is not guessed.** The brief gives no labour cost, so the agent shows how much more or less the material costs and what is left after material. Tell it the other costs per kg and it shows profit too.
 
 **Small changes stay quiet.** A quote is flagged when the material moves by ₹10,000 or more. This is `ALERT_RUPEES` in `agent/lib/pricing.ts`, next to the GST rate (18%) and the usual validity (15 days).

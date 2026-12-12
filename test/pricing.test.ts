@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { amountsToQuestion, assess, beforeYes, currentPrices, describeQuote, gstInWords, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
+import { amountsToQuestion, assess, beforeYes, currentPrices, describeQuote, gstInWords, metalName, oddJump, withoutGst, type Price, type Quote } from '../agent/lib/pricing.ts'
 import { plain } from '../agent/lib/plain.ts'
 import { seedPrices, seedQuotes, seedRumours } from '../agent/lib/seed.ts'
 
@@ -93,6 +93,7 @@ test('a GST sized jump is called out', () => {
 test('Q-124 comes with a checklist and never a plain go ahead', () => {
   const a = check(quote('Q-124'))
   assert.match(describeQuote(quote('Q-124'), a, today), /If his ₹890 INCLUDED GST, material costs ₹1,12,515 more/)
+  assert.match(describeQuote(quote('Q-124'), a, today), /1,200 kg of copper/)
   const text = beforeYes(quote('Q-124'), a, today).join(' ')
   assert.match(text, /expired/)
   assert.match(text, /ex-godown/)
@@ -114,6 +115,13 @@ test('GST wording is read from the dealer message itself', () => {
     ['एंगल 61 जीएसटी अलग', null],
   ]
   for (const [message, gst] of cases) assert.equal(gstInWords(message), gst, message)
+})
+
+test('the product name decides the metal', () => {
+  assert.equal(metalName('structural steel', 'CRCA'), 'crca')
+  assert.equal(metalName('Steel', 'angle'), 'structural steel')
+  assert.equal(metalName('aluminium', 'angle'), 'aluminium')
+  assert.equal(metalName('Brass', 'plate'), 'brass')
 })
 
 test('fancy characters are cleaned before amounts are checked', () => {

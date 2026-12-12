@@ -1,7 +1,7 @@
 import { defineTool } from 'eve/tools'
 import { z } from 'zod'
 import { dateAgo, findQuote, readBook, writeBook } from '../lib/book.js'
-import type { Quote } from '../lib/pricing.js'
+import { metalName, type Quote } from '../lib/pricing.js'
 import { reportOn } from '../lib/reports.js'
 
 export default defineTool({
@@ -34,7 +34,7 @@ export default defineTool({
     const book = readBook()
     const given = { ...rest, basisRate: buyingRatePerKg, basisGst: buyingRateGst, quotedRatePerKg: sellingRatePerKg }
     const changes = Object.fromEntries(Object.entries(given).filter(([, value]) => value != null)) as Partial<Quote>
-    if (changes.material) changes.material = changes.material.trim().toLowerCase()
+    if (changes.material) changes.material = metalName(changes.material)
     if (quotedDaysAgo != null) changes.quotedOn = dateAgo(quotedDaysAgo)
 
     let quote = findQuote(book, id)

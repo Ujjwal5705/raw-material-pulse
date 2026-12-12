@@ -9,7 +9,7 @@ export default defineTool({
     "Check Suresh's quotes against the latest dealer rates. Gives validity, rupees at stake, missing details and warnings. Leave quoteId empty to check every live quote, most urgent first.",
   inputSchema: z.object({
     quoteId: z.string().nullish().describe('For example Q-118. Leave empty for all live quotes.'),
-    customerAccepted: z.boolean().nullish().describe('True when the customer said yes and Suresh is deciding what to reply'),
+    customerAccepted: z.boolean().describe('True when the customer said yes and Suresh is deciding what to reply, otherwise false'),
   }),
   execute({ quoteId, customerAccepted }) {
     const book = readBook()
@@ -20,6 +20,6 @@ export default defineTool({
     const [report] = reportOn(book, [quote])
     if (!customerAccepted) return date + report!.text
     const checks = beforeYes(quote, report!.assessment, today())
-    return `${date}${report!.text}\n\nDO NOT CONFIRM YET. Suresh should settle these first:\n${checks.map((c) => `- ${c}`).join('\n')}`
+    return `${date}${report!.text}\n\nDO NOT CONFIRM YET. ${report!.assessment.worstImpact === null ? '' : 'Tell him both rupee figures, the likely one and the one if GST was included. '}Suresh should settle these first:\n${checks.map((c) => `- ${c}`).join('\n')}`
   },
 })
